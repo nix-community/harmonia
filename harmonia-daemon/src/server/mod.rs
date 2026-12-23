@@ -17,7 +17,7 @@ use std::pin::{Pin, pin};
 
 use futures_core::Stream;
 use futures_util::{FutureExt, StreamExt as _, TryFutureExt};
-use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, AsyncWriteExt, copy_buf};
+use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, AsyncWriteExt};
 use tracing::{Instrument, debug, error, info, instrument, trace};
 
 use harmonia_protocol::ProtocolVersion;
@@ -42,7 +42,9 @@ use harmonia_store_derivation::derivation::BasicDerivation;
 use harmonia_store_derivation::derived_path::{DerivedPath, OutputName, SingleDerivedPath};
 use harmonia_store_derivation::realisation::{DrvOutput, Realisation, UnkeyedRealisation};
 use harmonia_store_path::{StorePath, StorePathHash, StorePathSet};
-use harmonia_utils_io::{AsyncBufReadCompat, BytesReader};
+use harmonia_utils_io::{
+    AsyncBufReadCompat, BytesReader, DEFAULT_IDLE_TIMEOUT, copy_buf_with_idle_timeout,
+};
 use harmonia_utils_signature::Signature;
 
 const PROTOCOL_VERSION: ProtocolVersion = ProtocolVersion::from_parts(1, 38);
@@ -831,7 +833,7 @@ where
         let logs = Self::store_nar_from_path(store, &path);
         let mut reader = pin!(process_logs(&mut self.writer, logs).await?);
         self.writer.write_value(&RawLogMessage::Last).await?;
-        let ret = copy_buf(&mut reader, &mut self.writer)
+        let ret = copy_buf_with_idle_timeout(&mut reader, &mut self.writer, DEFAULT_IDLE_TIMEOUT)
             .map_err(DaemonError::from)
             .await;
         match ret {
