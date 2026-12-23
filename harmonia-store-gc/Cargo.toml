@@ -29,6 +29,7 @@ harmonia-store-path = { workspace = true }
 memchr              = { workspace = true }
 nix                 = { workspace = true }
 rayon               = { workspace = true }
+rusqlite            = { workspace = true }
 thiserror           = { workspace = true }
 tracing             = { workspace = true }
 tracing-subscriber  = { workspace = true, optional = true }
@@ -36,7 +37,6 @@ walkdir             = { workspace = true }
 
 [dev-dependencies]
 rand     = { workspace = true }
-rusqlite = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]
