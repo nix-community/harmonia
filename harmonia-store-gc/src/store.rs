@@ -7,6 +7,7 @@ use std::path::Path;
 
 use harmonia_store_db::{OpenMode, StoreDb};
 use harmonia_store_fs::StoreLayout;
+use rusqlite::{FileControl, MAIN_DB};
 
 use crate::error::Result;
 
@@ -86,6 +87,13 @@ fn configure_for_gc(db: &StoreDb) -> Result<()> {
     conn.busy_timeout(std::time::Duration::from_secs(60))
         .map_err(harmonia_store_db::Error::from)?;
     conn.pragma_update(None, "journal_mode", "WAL")
+        .map_err(harmonia_store_db::Error::from)?;
+    // Readers without write access to the directory cannot recreate the WAL
+    // files, so keep them on close like Nix does. SQLite only truncates the
+    // kept -wal if a size limit is set.
+    conn.pragma_update(None, "journal_size_limit", 1_i64 << 40)
+        .map_err(harmonia_store_db::Error::from)?;
+    conn.file_control(Some(MAIN_DB), FileControl::PersistWal(&mut 1))
         .map_err(harmonia_store_db::Error::from)?;
     Ok(())
 }
