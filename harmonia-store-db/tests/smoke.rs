@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use harmonia_store_db::StoreDb;
+use harmonia_store_db::{Error, Result, StoreDb};
 use harmonia_store_path::{StoreDir, StorePath, StorePathHash};
 use harmonia_store_path_info::{NarHash, UnkeyedValidPathInfo};
 use harmonia_utils_signature::Signature;
@@ -320,4 +320,34 @@ fn test_invalidation_cascade() {
 
     // dep should still exist
     assert!(db.is_valid_path(&sd(), &dep).unwrap());
+}
+
+/// Skipping the path would make an incomplete result look complete.
+#[test]
+fn test_malformed_store_path_is_an_error() {
+    let mut db = StoreDb::open_memory().unwrap();
+    let good = sp("good");
+    let id = db.register_valid_path(&sd(), &good, &empty_info()).unwrap();
+    let bad = id + 1;
+    db.connection()
+        .execute_batch(&format!(
+            "INSERT INTO ValidPaths (id, path, hash, registrationTime) \
+             VALUES ({bad}, '/nix/store/bad', '', 1); \
+             INSERT INTO Refs VALUES ({id}, {bad}), ({bad}, {id}); \
+             INSERT INTO DerivationOutputs VALUES ({bad}, 'out', '{}');",
+            sd().display(&good)
+        ))
+        .unwrap();
+
+    fn assert_invalid<T: std::fmt::Debug>(what: &str, result: Result<T>) {
+        assert!(
+            matches!(&result, Err(Error::InvalidStorePath(e)) if e.contains("/nix/store/bad")),
+            "{what}: {result:?}"
+        );
+    }
+    assert_invalid("path info", db.query_path_info(&sd(), &good));
+    assert_invalid("references", db.query_references(&sd(), &good));
+    assert_invalid("referrers", db.query_referrers(&sd(), &good));
+    assert_invalid("derivers", db.query_valid_derivers(&sd(), &good));
+    assert_invalid("all paths", db.query_all_valid_paths(&sd()));
 }
