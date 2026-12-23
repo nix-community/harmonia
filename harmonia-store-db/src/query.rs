@@ -3,7 +3,7 @@
 
 //! Read query operations for the store database.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZero;
 
 use rusqlite::params;
@@ -162,6 +162,37 @@ impl StoreDb {
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e.into()),
         }
+    }
+
+    /// Look up `roots` and everything they refer to, read from one state of
+    /// the database.
+    ///
+    /// A root that is not valid has the value `None`.
+    pub fn query_closure(
+        &self,
+        store_dir: &StoreDir,
+        roots: impl IntoIterator<Item = StorePath>,
+    ) -> Result<BTreeMap<StorePath, Option<ValidPathInfo>>> {
+        // SQLite cannot nest transactions, so use the one of the caller if there is one.
+        let _transaction = if self.conn.is_autocommit() {
+            Some(self.conn.unchecked_transaction()?)
+        } else {
+            None
+        };
+
+        let mut closure = BTreeMap::new();
+        let mut queue: Vec<StorePath> = roots.into_iter().collect();
+        while let Some(path) = queue.pop() {
+            if closure.contains_key(&path) {
+                continue;
+            }
+            let info = self.query_path_info(store_dir, &path)?;
+            if let Some(info) = &info {
+                queue.extend(info.info.references.iter().cloned());
+            }
+            closure.insert(path, info);
+        }
+        Ok(closure)
     }
 
     /// Look up full path info by the store path's 32-char hash part.

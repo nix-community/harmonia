@@ -6,9 +6,9 @@
 //! These tests verify the schema and basic operations work correctly
 //! using an in-memory database.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use harmonia_store_db::{Error, Result, StoreDb};
+use harmonia_store_db::{Error, OpenMode, Result, StoreDb};
 use harmonia_store_path::{StoreDir, StorePath, StorePathHash};
 use harmonia_store_path_info::{NarHash, UnkeyedValidPathInfo};
 use harmonia_utils_signature::Signature;
@@ -396,4 +396,80 @@ fn test_is_valid_path_reports_database_errors() {
         )
         .unwrap();
     assert!(db.is_valid_path(&sd(), &sp("hello")).is_err());
+}
+
+/// Cycles, self references, repeated roots and roots that are not valid.
+#[test]
+fn test_query_closure() {
+    let mut db = StoreDb::open_memory().unwrap();
+    let [app, lib, unrelated, missing] = ["app", "lib", "unrelated", "missing"].map(sp);
+    for path in [&app, &lib, &unrelated] {
+        db.register_valid_path(&sd(), path, &empty_info()).unwrap();
+    }
+    for (referrer, reference) in [(&app, &app), (&app, &lib), (&lib, &app), (&unrelated, &lib)] {
+        db.add_reference(&sd(), referrer, reference).unwrap();
+    }
+    let info = |path| db.query_path_info(&sd(), path).unwrap();
+    let expected = BTreeMap::from([
+        (app.clone(), info(&app)),
+        (lib.clone(), info(&lib)),
+        (missing.clone(), None),
+    ]);
+
+    let roots = [app.clone(), missing, app];
+    assert_eq!(db.query_closure(&sd(), roots.clone()).unwrap(), expected);
+
+    let transaction = db.connection().unchecked_transaction().unwrap();
+    assert_eq!(db.query_closure(&sd(), roots).unwrap(), expected);
+    transaction.commit().unwrap();
+}
+
+/// An open transaction would keep the connection on an old state.
+#[test]
+fn test_query_closure_ends_transaction_on_failure() {
+    let db = StoreDb::open_memory().unwrap();
+
+    let panicking = std::iter::from_fn(|| panic!("no more roots"));
+    let query = std::panic::AssertUnwindSafe(|| db.query_closure(&sd(), panicking));
+    assert!(std::panic::catch_unwind(query).is_err());
+    assert!(db.connection().is_autocommit());
+
+    db.connection()
+        .execute_batch("DROP TABLE ValidPaths")
+        .unwrap();
+    assert!(db.query_closure(&sd(), [sp("app")]).is_err());
+    assert!(db.connection().is_autocommit());
+}
+
+/// Another connection changes all paths between the queries of the closure.
+#[test]
+fn test_query_closure_is_one_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("db.sqlite");
+    let mut writer = StoreDb::open(&file, OpenMode::Create).unwrap();
+    writer.create_schema().unwrap();
+    let [app, lib] = ["app", "lib"].map(sp);
+    for path in [&app, &lib] {
+        writer
+            .register_valid_path(&sd(), path, &empty_info())
+            .unwrap();
+    }
+    writer.add_reference(&sd(), &app, &lib).unwrap();
+
+    let mut reader = StoreDb::open_readonly(&file).unwrap();
+    let write = move || {
+        writer
+            .connection()
+            .execute("UPDATE ValidPaths SET narSize = narSize + 1", [])
+            .unwrap();
+        false
+    };
+    reader
+        .connection_mut()
+        .progress_handler(1, Some(write))
+        .unwrap();
+
+    let closure = reader.query_closure(&sd(), [app.clone()]).unwrap();
+    let nar_size = |path| closure[path].as_ref().unwrap().info.nar_size;
+    assert_eq!(nar_size(&app), nar_size(&lib));
 }
