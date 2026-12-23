@@ -322,6 +322,38 @@ fn test_invalidation_cascade() {
     assert!(db.is_valid_path(&sd(), &dep).unwrap());
 }
 
+/// `Signature` only holds Ed25519, `sigs` has the others too.
+#[test]
+fn test_unknown_signatures_are_kept_raw() {
+    let mut db = StoreDb::open_memory().unwrap();
+    let sigs = format!("new:ml-dsa-65:AAAA {}", test_sig());
+
+    let path = sp("hello");
+    db.register_valid_path(&sd(), &path, &empty_info()).unwrap();
+    db.update_signatures(&sd(), &path, &sigs).unwrap();
+    let found = db.query_path_info(&sd(), &path).unwrap().unwrap();
+    assert_eq!(found.sigs.as_ref(), Some(&sigs));
+    assert_eq!(found.info.signatures, BTreeSet::from([test_sig()]));
+
+    let drv = sp("hello.drv");
+    db.connection()
+        .execute(
+            "INSERT INTO BuildTraceV3 (drvPath, outputName, outputPath, signatures) \
+             VALUES (?1, 'out', ?2, ?3)",
+            rusqlite::params![drv.to_string(), sd().display(&path).to_string(), sigs],
+        )
+        .unwrap();
+    let found = db
+        .query_realisation(&sd(), &drv, &"out".parse().unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(found.sigs, Some(sigs));
+    assert_eq!(
+        found.realisation.value.signatures,
+        BTreeSet::from([test_sig()])
+    );
+}
+
 /// Skipping the path would make an incomplete result look complete.
 #[test]
 fn test_malformed_store_path_is_an_error() {

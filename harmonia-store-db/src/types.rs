@@ -21,6 +21,9 @@ pub struct ValidPathInfo {
     pub path: harmonia_store_path::StorePath,
     /// Metadata about the path.
     pub info: harmonia_store_path_info::UnkeyedValidPathInfo,
+    /// Signatures as stored in the database, separated by spaces. `info` only has
+    /// those that parse as Ed25519.
+    pub sigs: Option<String>,
 }
 
 /// A reference between two store paths.
@@ -50,4 +53,7 @@ pub struct Realisation {
     pub id: RealisationId,
     /// The realisation data.
     pub realisation: harmonia_store_derivation::realisation::Realisation,
+    /// Signatures as stored in the database, separated by spaces. `realisation` only
+    /// has those that parse as Ed25519.
+    pub sigs: Option<String>,
 }
