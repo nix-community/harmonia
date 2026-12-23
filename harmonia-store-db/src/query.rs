@@ -220,8 +220,7 @@ impl StoreDb {
             "#,
         )?;
 
-        let exists = stmt.query_row(params![full], |_| Ok(())).is_ok();
-        Ok(exists)
+        Ok(stmt.exists(params![full])?)
     }
 
     /// Get all paths referenced by a given path.
