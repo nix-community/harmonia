@@ -30,12 +30,16 @@ pub struct StoreDb {
 impl StoreDb {
     /// Open the system Nix store database at `/nix/var/nix/db/db.sqlite`.
     ///
-    /// Opens in read-only mode with immutable flag for safety.
+    /// See [`Self::open_system_at`] for when this is safe to use.
     pub fn open_system() -> Result<Self> {
         Self::open_system_at("/nix/var/nix/db/db.sqlite")
     }
 
-    /// Open a system database at a custom path (read-only).
+    /// Open a system database at a custom path (read-only, `immutable=1`).
+    ///
+    /// SQLite takes no locks and assumes that the file never changes. If another process
+    /// writes to it, reads can return wrong results or fail, even inside a transaction.
+    /// Use [`Self::open_readonly`] in that case.
     pub fn open_system_at<P: AsRef<Path>>(path: P) -> Result<Self> {
         let path = path.as_ref();
         if !path.exists() {
