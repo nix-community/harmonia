@@ -27,6 +27,21 @@ where
     })
 }
 
+fn parse_store_path(store_dir: &StoreDir, path: &str) -> Result<StorePath> {
+    store_dir
+        .parse::<StorePath>(path)
+        .map_err(|e| Error::InvalidStorePath(e.to_string()))
+}
+
+/// Collect the store paths in the first column of `rows`.
+fn store_paths<C: FromIterator<StorePath>>(
+    store_dir: &StoreDir,
+    rows: rusqlite::Rows<'_>,
+) -> Result<C> {
+    rows.and_then(|row| parse_store_path(store_dir, &row.get::<_, String>(0)?))
+        .collect()
+}
+
 /// Build a `ValidPathInfo` from a row, parsing proper types from raw SQL strings.
 fn valid_path_info_from_row(
     store_dir: &StoreDir,
@@ -190,10 +205,7 @@ impl StoreDb {
         )?;
 
         match stmt.query_row(params![lo, hi], |row| row.get::<_, String>(0)) {
-            Ok(path) => store_dir
-                .parse::<StorePath>(&path)
-                .map(Some)
-                .map_err(|e| Error::InvalidStorePath(e.to_string())),
+            Ok(path) => parse_store_path(store_dir, &path).map(Some),
             Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
             Err(e) => Err(e.into()),
         }
@@ -228,15 +240,7 @@ impl StoreDb {
             "#,
         )?;
 
-        let mut refs = BTreeSet::new();
-        let mut rows = stmt.query(params![full])?;
-        while let Some(row) = rows.next()? {
-            let path_str: String = row.get(0)?;
-            if let Ok(sp) = store_dir.parse(&path_str) {
-                refs.insert(sp);
-            }
-        }
-        Ok(refs)
+        store_paths(store_dir, stmt.query(params![full])?)
     }
 
     /// Get all paths referenced by a given path (by ID).
@@ -254,15 +258,7 @@ impl StoreDb {
             "#,
         )?;
 
-        let mut refs = BTreeSet::new();
-        let mut rows = stmt.query(params![id])?;
-        while let Some(row) = rows.next()? {
-            let path_str: String = row.get(0)?;
-            if let Ok(sp) = store_dir.parse(&path_str) {
-                refs.insert(sp);
-            }
-        }
-        Ok(refs)
+        store_paths(store_dir, stmt.query(params![id])?)
     }
 
     /// Get all paths that reference a given path (reverse dependencies).
@@ -281,15 +277,7 @@ impl StoreDb {
             "#,
         )?;
 
-        let mut refs = BTreeSet::new();
-        let mut rows = stmt.query(params![full])?;
-        while let Some(row) = rows.next()? {
-            let path_str: String = row.get(0)?;
-            if let Ok(sp) = store_dir.parse(&path_str) {
-                refs.insert(sp);
-            }
-        }
-        Ok(refs)
+        store_paths(store_dir, stmt.query(params![full])?)
     }
 
     /// Get all derivations that produced a given output path.
@@ -308,15 +296,7 @@ impl StoreDb {
             "#,
         )?;
 
-        let mut derivers = Vec::new();
-        let mut rows = stmt.query(params![full])?;
-        while let Some(row) = rows.next()? {
-            let path_str: String = row.get(0)?;
-            if let Ok(sp) = store_dir.parse(&path_str) {
-                derivers.push(sp);
-            }
-        }
-        Ok(derivers)
+        store_paths(store_dir, stmt.query(params![full])?)
     }
 
     /// Get all outputs of a derivation.
@@ -362,15 +342,7 @@ impl StoreDb {
     pub fn query_all_valid_paths(&self, store_dir: &StoreDir) -> Result<Vec<StorePath>> {
         let mut stmt = self.conn.prepare_cached("SELECT path FROM ValidPaths")?;
 
-        let mut paths = Vec::new();
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            let path_str: String = row.get(0)?;
-            if let Ok(sp) = store_dir.parse(&path_str) {
-                paths.push(sp);
-            }
-        }
-        Ok(paths)
+        store_paths(store_dir, stmt.query([])?)
     }
 
     /// Count the number of valid paths.
