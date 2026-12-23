@@ -473,3 +473,24 @@ fn test_query_closure_is_one_snapshot() {
     let nar_size = |path| closure[path].as_ref().unwrap().info.nar_size;
     assert_eq!(nar_size(&app), nar_size(&lib));
 }
+
+/// The file name has characters that are special in the URI that SQLite gets.
+#[test]
+fn test_open_immutable_ignores_wal() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("a%20b?c#d.sqlite");
+    let writer = StoreDb::open(&file, OpenMode::Create).unwrap();
+    writer.create_schema().unwrap();
+    drop(writer);
+
+    let is_valid = |db: StoreDb| db.is_valid_path(&sd(), &sp("app")).unwrap();
+    assert!(!is_valid(StoreDb::open_immutable(&file).unwrap()));
+    assert_eq!(dir.path().read_dir().unwrap().count(), 1);
+
+    let mut writer = StoreDb::open(&file, OpenMode::ReadWrite).unwrap();
+    writer
+        .register_valid_path(&sd(), &sp("app"), &empty_info())
+        .unwrap();
+    assert!(!is_valid(StoreDb::open_immutable(&file).unwrap()));
+    assert!(is_valid(StoreDb::open_readonly(&file).unwrap()));
+}

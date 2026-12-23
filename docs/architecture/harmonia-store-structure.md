@@ -166,7 +166,7 @@ intra-workspace dependencies.
 **Database** (`harmonia-store-db`)
 - Schema matches Nix's `db.sqlite` exactly.
 - Uses store types for realisations, store paths, etc.
-- System database opened read-only/immutable.
+- System database opened read-only.
 - Synchronous API; callers wrap in `spawn_blocking`.
 - Tests use `:memory:`.
 
