@@ -21,7 +21,7 @@
 //! use harmonia_store_db::{StoreDb, OpenMode};
 //!
 //! // Open system database (read-only)
-//! let db = StoreDb::open_system()?;
+//! let db = StoreDb::open_readonly("/nix/var/nix/db/db.sqlite")?;
 //!
 //! // Query a path
 //! if let Some(info) = db.query_path_info("/nix/store/...")? {

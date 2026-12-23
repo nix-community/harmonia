@@ -30,24 +30,44 @@ pub struct StoreDb {
 impl StoreDb {
     /// Open the system Nix store database at `/nix/var/nix/db/db.sqlite`.
     ///
-    /// See [`Self::open_system_at`] for when this is safe to use.
+    /// Uses `immutable=1` like [`Self::open_immutable`], although Nix writes to this file.
+    #[deprecated(since = "3.4.0", note = "use `open_readonly` instead")]
     pub fn open_system() -> Result<Self> {
-        Self::open_system_at("/nix/var/nix/db/db.sqlite")
+        Self::open_immutable("/nix/var/nix/db/db.sqlite")
     }
 
-    /// Open a system database at a custom path (read-only, `immutable=1`).
-    ///
-    /// SQLite takes no locks and assumes that the file never changes. If another process
-    /// writes to it, reads can return wrong results or fail, even inside a transaction.
-    /// Use [`Self::open_readonly`] in that case.
+    /// Same as [`Self::open_immutable`].
+    #[deprecated(
+        since = "3.4.0",
+        note = "use `open_immutable`, or `open_readonly` for a live database"
+    )]
     pub fn open_system_at<P: AsRef<Path>>(path: P) -> Result<Self> {
+        Self::open_immutable(path)
+    }
+
+    /// Open a database that nobody writes to while it is open (read-only, `immutable=1`).
+    ///
+    /// SQLite takes no locks and does not see rows that are only in the `-wal` file. If another
+    /// process writes to the database, reads can return wrong results or fail, even inside a
+    /// transaction. Use [`Self::open_readonly`] in that case.
+    ///
+    /// This is meant for databases without `-wal` and `-shm` files, for example in container
+    /// images. In WAL mode, [`Self::open_readonly`] needs write access to the directory to
+    /// create them.
+    pub fn open_immutable<P: AsRef<Path>>(path: P) -> Result<Self> {
         let path = path.as_ref();
         if !path.exists() {
             return Err(Error::DatabaseNotFound(path.to_owned()));
         }
 
-        // Use URI with immutable flag for read-only access
-        let uri = format!("file:{}?immutable=1", path.display());
+        // SQLite only accepts `immutable` in a URI, where these characters are special.
+        let escaped = path
+            .display()
+            .to_string()
+            .replace('%', "%25")
+            .replace('?', "%3f")
+            .replace('#', "%23");
+        let uri = format!("file:{escaped}?immutable=1");
         let conn = Connection::open_with_flags(
             &uri,
             OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_URI,
@@ -57,13 +77,13 @@ impl StoreDb {
             source: e,
         })?;
 
-        debug!("Opened system database at {}", path.display());
+        debug!("Opened immutable database at {}", path.display());
         Ok(Self { conn })
     }
 
     /// Open a database read-only *without* the immutable flag.
     ///
-    /// Unlike [`open_system_at`], this sees concurrent writes from another
+    /// Unlike [`Self::open_immutable`], this sees concurrent writes from another
     /// process (e.g. the nix-daemon) because the WAL is consulted. Use this
     /// for long-running readers that must observe newly registered paths.
     pub fn open_readonly<P: AsRef<Path>>(path: P) -> Result<Self> {

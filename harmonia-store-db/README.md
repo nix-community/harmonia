@@ -13,7 +13,7 @@ New implementation (inspired by hnix-store-db).
 New implementation (inspired by hnix-store-db)
 
 - Full Nix schema support (ValidPaths, Refs, DerivationOutputs, Realisations)
-- Read-only system database access (immutable mode)
+- Read-only system database access
 - In-memory database for testing
 - Write operations for testing and local store management
 
@@ -28,7 +28,7 @@ Direct metadata access:
 
 ```rust
 // Open system database (read-only)
-let db = StoreDb::open_system()?;
+let db = StoreDb::open_readonly("/nix/var/nix/db/db.sqlite")?;
 
 // Query path info with references
 let info = db.query_path_info("/nix/store/...")?;
