@@ -54,7 +54,7 @@ fn valid_path_info_from_row(
     let deriver_str: Option<String> = row.get(4)?;
     let nar_size: Option<i64> = row.get(5)?;
     let ultimate: Option<i32> = row.get(6)?;
-    let sigs_str: Option<String> = row.get(7)?;
+    let sigs: Option<String> = row.get(7)?;
     let ca_str: Option<String> = row.get(8)?;
 
     let path = store_dir.parse(&path_str).map_err(|e| {
@@ -75,7 +75,8 @@ fn valid_path_info_from_row(
             rusqlite::Error::FromSqlConversionFailure(4, rusqlite::types::Type::Text, Box::new(e))
         })?;
 
-    let signatures = sigs_str
+    let signatures = sigs
+        .as_deref()
         .map(|s| {
             s.split_whitespace()
                 .filter_map(|sig| sig.parse().ok())
@@ -101,6 +102,7 @@ fn valid_path_info_from_row(
             ca,
             store_dir: store_dir.clone(),
         },
+        sigs,
     })
 }
 
@@ -379,7 +381,7 @@ impl StoreDb {
             let drv_path_str: String = row.get(1)?;
             let output_name_str: String = row.get(2)?;
             let output_path_str: String = row.get(3)?;
-            let sigs_str: Option<String> = row.get(4)?;
+            let sigs: Option<String> = row.get(4)?;
 
             let drv_path = drv_path_str.parse().map_err(|e| {
                 rusqlite::Error::FromSqlConversionFailure(
@@ -402,7 +404,8 @@ impl StoreDb {
                     Box::new(e),
                 )
             })?;
-            let signatures = sigs_str
+            let signatures = sigs
+                .as_deref()
                 .map(|s| {
                     s.split_whitespace()
                         .filter_map(|sig| sig.parse().ok())
@@ -422,6 +425,7 @@ impl StoreDb {
                         signatures,
                     },
                 },
+                sigs,
             })
         });
 
