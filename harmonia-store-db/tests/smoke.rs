@@ -351,3 +351,17 @@ fn test_malformed_store_path_is_an_error() {
     assert_invalid("derivers", db.query_valid_derivers(&sd(), &good));
     assert_invalid("all paths", db.query_all_valid_paths(&sd()));
 }
+
+/// A failed lookup must not look like a path that is not valid.
+#[test]
+fn test_is_valid_path_reports_database_errors() {
+    let db = StoreDb::open_memory().unwrap();
+    // The query can be prepared, but abs() overflows when it runs.
+    db.connection()
+        .execute_batch(
+            "DROP TABLE ValidPaths; \
+             CREATE VIEW ValidPaths AS SELECT abs(-9223372036854775808) AS path;",
+        )
+        .unwrap();
+    assert!(db.is_valid_path(&sd(), &sp("hello")).is_err());
+}
