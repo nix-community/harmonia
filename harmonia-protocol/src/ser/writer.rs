@@ -163,6 +163,10 @@ where
         self.version
     }
 
+    pub fn get_ref(&self) -> &W {
+        &self.inner
+    }
+
     /// Remaining capacity in internal buffer
     pub fn remaining_mut(&self) -> usize {
         self.buf.capacity() - self.buf.len()
