@@ -150,15 +150,17 @@ impl ConnectionPool {
                 DaemonError::from(DaemonErrorKind::Custom("connection pool closed".into()))
             })?;
 
-        // Reuse a live idle connection, dropping any expired ones outside the lock.
+        // Reuse a live idle connection, dropping expired and closed ones outside the lock.
         let now = Instant::now();
-        let mut expired = Vec::new();
+        let mut stale = Vec::new();
         let reused = {
             let max_idle = self.config.max_idle_time;
             let mut idle = self.idle.lock();
             let found = loop {
                 match idle.pop_front() {
-                    Some(conn) if conn.is_expired_at(now, max_idle) => expired.push(conn),
+                    Some(conn) if conn.is_expired_at(now, max_idle) || conn.client.is_closed() => {
+                        stale.push(conn)
+                    }
                     other => break other,
                 }
             };
@@ -167,7 +169,7 @@ impl ConnectionPool {
             }
             found
         };
-        drop(expired);
+        drop(stale);
 
         let (conn, kind) = match reused {
             Some(mut conn) => {
