@@ -138,6 +138,11 @@ const fn cama_as_bytes(cama: ContentAddressMethodAlgorithm) -> &'static [u8] {
         ContentAddressMethodAlgorithm::NixArchive(Algorithm::SHA256) => b"r:sha256",
         ContentAddressMethodAlgorithm::NixArchive(Algorithm::SHA512) => b"r:sha512",
         ContentAddressMethodAlgorithm::NixArchive(Algorithm::BLAKE3) => b"r:blake3",
+        ContentAddressMethodAlgorithm::Git(Algorithm::MD5) => b"git:md5",
+        ContentAddressMethodAlgorithm::Git(Algorithm::SHA1) => b"git:sha1",
+        ContentAddressMethodAlgorithm::Git(Algorithm::SHA256) => b"git:sha256",
+        ContentAddressMethodAlgorithm::Git(Algorithm::SHA512) => b"git:sha512",
+        ContentAddressMethodAlgorithm::Git(Algorithm::BLAKE3) => b"git:blake3",
     }
 }
 
@@ -295,6 +300,11 @@ mod tests {
             ContentAddressMethodAlgorithm::NixArchive(Algorithm::SHA256),
             ContentAddressMethodAlgorithm::NixArchive(Algorithm::SHA512),
             ContentAddressMethodAlgorithm::NixArchive(Algorithm::BLAKE3),
+            ContentAddressMethodAlgorithm::Git(Algorithm::MD5),
+            ContentAddressMethodAlgorithm::Git(Algorithm::SHA1),
+            ContentAddressMethodAlgorithm::Git(Algorithm::SHA256),
+            ContentAddressMethodAlgorithm::Git(Algorithm::SHA512),
+            ContentAddressMethodAlgorithm::Git(Algorithm::BLAKE3),
         ];
         for cama in all {
             assert_eq!(cama_as_bytes(cama), cama.to_string().as_bytes());

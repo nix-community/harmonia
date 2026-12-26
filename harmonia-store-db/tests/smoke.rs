@@ -125,7 +125,7 @@ fn test_query_path_info_by_hash_part() {
 }
 
 /// A miss whose lexicographic successor has an unparseable column (e.g. a
-/// `fixed:git:` CA we don't support) must be a miss, not an error.
+/// malformed CA) must be a miss, not an error.
 #[test]
 fn test_query_by_hash_part_miss_ignores_unparseable_neighbour() {
     let db = StoreDb::open_memory().unwrap();
