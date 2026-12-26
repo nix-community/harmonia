@@ -27,6 +27,7 @@ harmonia-store-content-address = { path = ".", features = [ "test" ] }
 harmonia-utils-hash            = { workspace = true }
 hex-literal                    = { workspace = true }
 rstest                         = { workspace = true }
+serde_json                     = { workspace = true }
 
 [features]
 test = [ "proptest", "proptest-derive", "harmonia-utils-hash/test", "harmonia-store-path/test" ]

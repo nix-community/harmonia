@@ -1198,6 +1198,7 @@ dependencies = [
  "proptest-derive",
  "rstest",
  "serde",
+ "serde_json",
  "thiserror",
 ]
 
