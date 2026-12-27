@@ -19,7 +19,9 @@ use std::time::Duration;
 
 use harmonia_protocol::types::DaemonStore;
 use harmonia_store_path::{StoreDir, StorePath};
-use harmonia_store_remote::DaemonClient;
+use harmonia_store_remote::{ConnectionPool, DaemonClient, PoolConfig};
+use tokio::io::copy_bidirectional;
+use tokio::net::{UnixListener, UnixStream};
 use tokio::process::{Child, Command};
 use tokio::time::{sleep, timeout};
 
@@ -131,6 +133,41 @@ async fn add_temp_root_then_reuse_connection() -> Result<()> {
     client.add_temp_root(&path).await?;
     client.optimise_store().await?;
     let _ = client.is_valid_path(&path).await?;
+
+    Ok(())
+}
+
+/// A connection that the daemon closed while it was idle in the pool must
+/// not be handed out again.
+#[tokio::test]
+async fn pool_drops_connection_closed_by_daemon() -> Result<()> {
+    let daemon = spawn_nix_daemon().await?;
+    let socket = daemon.socket.with_file_name("r.sock");
+    let listener = UnixListener::bind(&socket)?;
+    let config = PoolConfig {
+        connection_timeout: Duration::from_secs(30),
+        ..Default::default()
+    };
+    let pool = ConnectionPool::with_store_dir(&socket, daemon.store_dir.clone(), config);
+    let path = dummy_path();
+
+    for operation in ["first", "second"] {
+        let relay = async {
+            let (mut client, _) = listener.accept().await?;
+            let mut server = UnixStream::connect(&daemon.socket).await?;
+            copy_bidirectional(&mut client, &mut server).await
+        };
+        let query = async {
+            let mut guard = pool.acquire().await?;
+            guard.execute(|c| c.is_valid_path(&path)).await
+        };
+        // The relay is dropped after the query, which closes the connection.
+        let out = tokio::select! {
+            out = timeout(Duration::from_secs(30), query) => out?,
+            end = relay => panic!("relay ended early: {end:?}"),
+        };
+        assert!(out.is_ok(), "{operation} operation failed: {out:?}");
+    }
 
     Ok(())
 }

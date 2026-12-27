@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::os::fd::AsFd as _;
 use std::path::Path;
 use std::pin::Pin;
 use std::sync::atomic::AtomicU64;
@@ -16,7 +17,9 @@ use std::io::Cursor;
 
 use futures_core::Stream;
 use futures_util::future::Either;
+use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
 use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, AsyncWriteExt as _, copy_buf};
+use tokio::net::UnixStream;
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::oneshot;
 use tracing::{debug, info, trace};
@@ -348,6 +351,21 @@ impl<R, W> DaemonClient<R, W> {
 
     pub fn has_feature(&self, feature: &str) -> bool {
         self.features.contains(feature)
+    }
+}
+
+impl DaemonClient<OwnedReadHalf, OwnedWriteHalf> {
+    /// Whether the daemon has closed the connection. Asks the kernel, as
+    /// tokio only knows of a close once its driver has run, and reads
+    /// nothing, as a NAR reader may still be using the socket.
+    pub(crate) fn is_closed(&self) -> bool {
+        let socket: &UnixStream = self.writer.get_ref().as_ref();
+        // macOS does not report POLLHUP if no events are requested.
+        let mut fds = [PollFd::new(socket.as_fd(), PollFlags::POLLIN)];
+        let _ = poll(&mut fds, PollTimeout::ZERO);
+        fds[0]
+            .revents()
+            .is_some_and(|events| events.contains(PollFlags::POLLHUP))
     }
 }
 
