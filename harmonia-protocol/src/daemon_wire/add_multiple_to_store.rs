@@ -4,7 +4,7 @@ use async_stream::try_stream;
 use futures_core::Stream;
 use futures_util::StreamExt;
 use pin_project_lite::pin_project;
-use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, copy_buf};
+use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite};
 use tracing::{Instrument, debug, debug_span, instrument, trace};
 
 use crate::de::NixRead;
@@ -12,7 +12,9 @@ use crate::ser::NixWrite;
 use crate::types::{AddToStoreItem, DaemonError, DaemonResult};
 use crate::valid_path_info::ValidPathInfo;
 use harmonia_file_nar::archive::NarBytesReader;
-use harmonia_utils_io::{AsyncBufReadCompat, AsyncBytesRead, Lending};
+use harmonia_utils_io::{
+    AsyncBufReadCompat, AsyncBytesRead, DEFAULT_IDLE_TIMEOUT, Lending, copy_buf_with_idle_timeout,
+};
 
 #[instrument(level = "trace", skip_all)]
 pub async fn write_add_multiple_to_store_stream<W, S, R>(
@@ -45,7 +47,7 @@ where
             writer.write_value(&item.info).await?;
             debug!(idx, size, "Written file {idx} info");
             let mut reader = pin!(item.reader);
-            copy_buf(&mut reader, &mut writer).await?;
+            copy_buf_with_idle_timeout(&mut reader, &mut writer, DEFAULT_IDLE_TIMEOUT).await?;
             debug!(idx, size, "Written file {idx} to writer");
             //writer.flush().await?;
             //debug!(idx, size, "Flushed file {} to writer", idx);

@@ -16,7 +16,7 @@ use std::io::Cursor;
 
 use futures_core::Stream;
 use futures_util::future::Either;
-use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, AsyncWriteExt as _, copy_buf};
+use tokio::io::{AsyncBufRead, AsyncRead, AsyncWrite, AsyncWriteExt as _};
 use tokio::net::unix::{OwnedReadHalf, OwnedWriteHalf};
 use tokio::sync::oneshot;
 use tracing::{debug, info, trace};
@@ -53,7 +53,9 @@ use harmonia_store_derivation::derivation::BasicDerivation;
 use harmonia_store_derivation::derived_path::{DerivedPath, OutputName, SingleDerivedPath};
 use harmonia_store_derivation::realisation::{DrvOutput, Realisation, UnkeyedRealisation};
 use harmonia_store_path::{StoreDir, StorePath, StorePathHash, StorePathSet};
-use harmonia_utils_io::{AsyncBufReadCompat, BytesReader, Lending};
+use harmonia_utils_io::{
+    AsyncBufReadCompat, BytesReader, DEFAULT_IDLE_TIMEOUT, Lending, copy_buf_with_idle_timeout,
+};
 use harmonia_utils_signature::Signature;
 
 // From harmonia-file-nar
@@ -611,7 +613,12 @@ where
                             let mut source = source;
                             let mut framed = FramedWriter::new(&mut self.writer);
                             trace!("client:add_to_store_nar:driver: copy_buf");
-                            copy_buf(&mut source, &mut framed).await?;
+                            copy_buf_with_idle_timeout(
+                                &mut source,
+                                &mut framed,
+                                DEFAULT_IDLE_TIMEOUT,
+                            )
+                            .await?;
                             framed.shutdown().await?;
                             trace!("client:add_to_store_nar:driver: flush");
                             self.writer.flush().await?;
@@ -631,7 +638,12 @@ where
                         .stream()
                         .drive_result(async {
                             let mut reader = NarReader::new(source);
-                            copy_buf(&mut reader, &mut self.writer).await?;
+                            copy_buf_with_idle_timeout(
+                                &mut reader,
+                                &mut self.writer,
+                                DEFAULT_IDLE_TIMEOUT,
+                            )
+                            .await?;
                             self.writer.flush().await?;
                             Ok(()) as DaemonResult<()>
                         }),
@@ -943,7 +955,8 @@ where
                 .drive_result(async {
                     let mut source = source;
                     let mut framed = FramedWriter::new(&mut self.writer);
-                    copy_buf(&mut source, &mut framed).await?;
+                    copy_buf_with_idle_timeout(&mut source, &mut framed, DEFAULT_IDLE_TIMEOUT)
+                        .await?;
                     framed.shutdown().await?;
                     self.writer.flush().await?;
                     Ok(()) as DaemonResult<()>
@@ -993,7 +1006,8 @@ where
                 .drive_result(async {
                     let mut source = source;
                     let mut framed = FramedWriter::new(&mut self.writer);
-                    copy_buf(&mut source, &mut framed).await?;
+                    copy_buf_with_idle_timeout(&mut source, &mut framed, DEFAULT_IDLE_TIMEOUT)
+                        .await?;
                     framed.shutdown().await?;
                     self.writer.flush().await?;
                     Ok(()) as DaemonResult<()>
@@ -1054,7 +1068,8 @@ where
                 .drive_result(async {
                     let mut source = source;
                     let mut framed = FramedWriter::new(&mut self.writer);
-                    copy_buf(&mut source, &mut framed).await?;
+                    copy_buf_with_idle_timeout(&mut source, &mut framed, DEFAULT_IDLE_TIMEOUT)
+                        .await?;
                     framed.shutdown().await?;
                     self.writer.flush().await?;
                     Ok(()) as DaemonResult<()>
