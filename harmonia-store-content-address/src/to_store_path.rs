@@ -4,6 +4,7 @@
 //! - `NixArchive(sha256)`: `source:sha256:<hex>:<store_dir>:<name>`
 //! - `NixArchive(other)`: `output:out:sha256:<sha256("fixed:out:r:<algo>:<hex>:")>:<store_dir>:<name>`
 //! - `Flat(any)`: `output:out:sha256:<sha256("fixed:out:<algo>:<hex>:")>:<store_dir>:<name>`
+//! - `Git(any)`: `output:out:sha256:<sha256("fixed:out:git:<algo>:<hex>:")>:<store_dir>:<name>`
 
 use data_encoding::HEXLOWER;
 use harmonia_store_path::{StoreDir, StorePathName};
@@ -17,8 +18,8 @@ const STACK_FINGERPRINT_CAP: usize = 320;
 
 /// Hashes Nix's `fixed:out:<method><algo>:<hex>:` inner fingerprint on the stack.
 fn fixed_output_inner_hash(method_algo: ContentAddressMethodAlgorithm, hash: &Hash) -> Sha256 {
-    // Max length: "fixed:out:" (10) + "r:blake3" (8) + ":" (1) + 128 hex (sha512) + ":" (1) = 148.
-    let mut buf = [0u8; 148];
+    // Max length: "fixed:out:" (10) + "git:sha512" (10) + ":" (1) + 128 hex (sha512) + ":" (1) = 150.
+    let mut buf = [0u8; 150];
     let prefix = b"fixed:out:";
     let algo = method_algo.as_str().as_bytes();
     let digest = hash.digest_bytes();
@@ -73,7 +74,9 @@ pub(crate) fn hash_ca_fingerprint(
     let (prefix, inner): (&[u8], Sha256) = match ca {
         ContentAddress::Text(digest) => (b"text:sha256:", digest),
         ContentAddress::NixArchive(Hash::SHA256(digest)) => (b"source:sha256:", digest),
-        ContentAddress::NixArchive(hash) | ContentAddress::Flat(hash) => (
+        ContentAddress::NixArchive(hash)
+        | ContentAddress::Flat(hash)
+        | ContentAddress::Git(hash) => (
             b"output:out:sha256:",
             fixed_output_inner_hash(ca.method_algorithm(), &hash),
         ),

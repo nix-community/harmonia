@@ -72,6 +72,13 @@ mod unittests {
         "output:out:sha256:00ab8c141988e4eedd4695bda86a40373b1f87efe846e29a81a28929a657ee2c:/nix/store:libssh2-1.11.1.tar.gz",
         "j04yfblg6sk5abb4n067xv0x0dfraf73-libssh2-1.11.1.tar.gz"
     )]
+    #[case::git_output(
+        ContentAddress::Git("sha1:e69de29bb2d1d6434b8b29ae775ad8c2e48c5391".parse::<Any<Hash>>().unwrap().into()),
+        "g",
+        Some("fixed:out:git:sha1:e69de29bb2d1d6434b8b29ae775ad8c2e48c5391:"),
+        "output:out:sha256:c07721d4ff79662565573b47771279ccb49dcc513c27eac9a2c5c3cbc15cd5a4:/nix/store:g",
+        "p2ifsi2i35h5pnliwf979nndycqx8860-g"
+    )]
     fn test_make_store_path_from_ca(
         #[case] ca: ContentAddress,
         #[case] name: StorePathName,
@@ -151,6 +158,7 @@ mod unittests {
                 ContentAddress::Text(d) | ContentAddress::NixArchive(Hash::SHA256(d)) => d,
                 ContentAddress::Flat(h) => Sha256::digest(format!("fixed:out:{h:x}:")),
                 ContentAddress::NixArchive(h) => Sha256::digest(format!("fixed:out:r:{h:x}:")),
+                ContentAddress::Git(h) => Sha256::digest(format!("fixed:out:git:{h:x}:")),
             };
             let expected_fp = format!("{prefix}{inner:x}:{store_dir}:{name}");
             let expected = StorePath::from_hash(&Sha256::digest(expected_fp), name.clone());
